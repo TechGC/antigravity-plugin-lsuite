@@ -4,7 +4,7 @@ Lloyd is The L Suite's AI co-pilot for in-house counsel. It is designed to help 
 
 Lloyd is available to active members of [The L Suite](https://www.lsuite.co/).
 
-**Lloyd is a peer intelligence and drafting tool, not a lawyer or a law firm.** It surfaces how L Suite peers have handled similar issues to inform your decision-making, curates responses from relevant legal resources, and prepares draft redlines for your final review. Its outputs are not legal advice, and using Lloyd does not create an attorney-client relationship with The Suite, Inc. ("The Suite") or with any L Suite member.
+**Lloyd is a peer intelligence and drafting tool, not a lawyer or a law firm.** It surfaces how L Suite peers have handled similar issues to inform your decision-making, curates responses from relevant legal resources, and prepares draft redlines for your final review. Its outputs are not legal advice, and using Lloyd does not create an attorney-client relationship with The Suite, Inc. (“The Suite” d/b/a The L Suite) or with any L Suite member.
 
 ## What's included
 
@@ -115,7 +115,7 @@ Contact The L Suite team through [lsuite.co](https://www.lsuite.co/).
 
 ## License
 
-The plugin files in this repository (skill instructions, rules, configuration and logo) are licensed under the Apache License, Version 2.0 (Apache-2.0). Copyright 2026 The Suite, Inc. See [LICENSE](LICENSE) for the license text and [NOTICE](NOTICE) for attribution and trademark terms.
+The plugin files in this repository (skill instructions, rules and configuration) are licensed under the Apache License, Version 2.0 (Apache-2.0). The Lloyd logo is not licensed under the Apache License; all rights reserved. Copyright 2026 The Suite, Inc. See [LICENSE](LICENSE) for the license text and [NOTICE](NOTICE) for attribution and trademark terms.
 
 The Apache license covers only these plugin files. It does not grant access to the Lloyd service, L Suite community content or your account, which require an active L Suite membership and are governed by your membership terms. The hosted Lloyd service is a commercial service.
 
