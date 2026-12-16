@@ -1,0 +1,9 @@
+# Decision points: the cases (redline)
+
+Read by `redline` before editing (step 3). None of these cases stops the skill, hands the matter off, or waits for an answer. Each is drafted, marked "Decision point" with the reason, and its question goes under "Open questions to confirm" addressed by the member's role. Nothing about a decision point goes into an external comment.
+
+- **A do-not-negotiate term.** The playbook marks a term walk-away and says to escalate or not to negotiate, or the member has said they will not negotiate it. Still draft it: edit to the playbook's preferred position (or delete the term) as a tracked change with an external reason. Its internal comment starts `[INTERNAL - delete before sending] Decision point:` and gives the playbook line and the approver the profile names (if any).
+- **Above the member's approval level.** The deal's total value is over the level in the profile. Write the full redline without asking whether to go ahead. Say in the lead line that the value is above the approval level in the profile and who approves it (when the member is that approver, say so and carry on), and list it under "Decision points".
+- **The paper is too far off.** Most substantive clauses land in the Change pile. Still write the redline. Say in the lead line that proposing the member's own form or a short term sheet may be the better move, and list the five clauses that matter most under "Decision points".
+- **A dispute, regulator or threatened claim** sits behind the document. Still write the redline. Edit out or narrow any release, settlement, admission or waiver wording and mark it a decision point, and put the dispute first under "Decision points". Make no Lloyd call that mentions the dispute.
+- **A final fallback has been refused** on a second turn. Draft the holding position and mark it a decision point. See `references/second-turn.md`.

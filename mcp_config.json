@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "lsuite": {
+      "serverUrl": "https://api.techgc.co/api/mcp/lloyd/",
+      "enabledTools": [
+        "get_started",
+        "get_peer_insights",
+        "search_community",
+        "read_source",
+        "read_document",
+        "find_vendors",
+        "submit_feedback",
+        "post_reply",
+        "post_thread"
+      ]
+    }
+  }
+}

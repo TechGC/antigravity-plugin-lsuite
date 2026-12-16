@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lloyd",
+  "displayName": "Lloyd by The L Suite",
+  "version": "0.3.5",
+  "description": "Legal AI for in-house counsel: answers and Word redlines that start from your positions and add what L Suite peers do, with linked sources.",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Set up Lloyd",
+    "Ask Lloyd what other GCs do about AI vendor indemnities",
+    "Have Lloyd redline this contract from our side"
+  ],
+  "author": {
+    "name": "The L Suite",
+    "url": "https://www.lsuite.co/"
+  },
+  "homepage": "https://www.lsuite.co/",
+  "repository": "https://github.com/TechGC/antigravity-plugin-lsuite",
+  "license": "Apache-2.0",
+  "keywords": [
+    "legal",
+    "in-house",
+    "general-counsel",
+    "contracts",
+    "nda",
+    "redline",
+    "legal-ops"
+  ]
+}
