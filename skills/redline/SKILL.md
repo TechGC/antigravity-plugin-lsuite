@@ -4,8 +4,8 @@ description: Redlines a contract from the member's side the way a good in-house 
 license: Apache-2.0
 metadata:
   x-lsuite:
-    version: "0.1.11"
-    as_of: "2026-12-15"
+    version: "0.1.12"
+    as_of: "2026-12-17"
     vetting: unvetted
     peer_networks: [TechGC, VCGC, EnterpriseGC, Deputy, Counsel, LegalOps]
     lloyd_tools: [get_peer_insights, search_community, read_source, read_document, find_vendors]
@@ -152,7 +152,7 @@ Use the format under "Output".
 python3 scripts/redline_docx.py clean "<file> - redline.docx" "<file> - for sending.docx"
 ```
 
-It writes a separate copy with every internal comment removed and the tracked changes and external comments kept, then checks the copy for anything internal that is left. It also sets the file's author to the member (pass the name as a third argument; otherwise the main author of the tracked changes is used). Report in two or three lines: the file name, what was removed and kept, the names that appear on changes and comments, and the file properties it found. If it reports leftovers, say exactly what and where, and do not call the file clean. The member reviews it and sends it themselves; this skill never sends, emails, uploads or shares it with anyone, including the other side or its counsel. If the member asks to send it, prepare a covering email draft (see "Sending: drafts only") with the clean copy named as the attachment, and say it has not been sent. End the clean-for-sending reply with: "Internal draft until you have reviewed it. Send it yourself."
+It writes a separate copy with every internal comment removed and the tracked changes and external comments kept, then checks the copy for anything internal that is left. It also sets the file's author to the member (pass the name as a third argument; otherwise the main author of the tracked changes is used; a fourth argument is the name on the internal comments, only if the redline used something other than "Internal (delete)"). Report in two or three lines: the file name, what was removed and kept, the names that appear on changes and comments, and the file properties it found. If it reports leftovers, say exactly what and where, and do not call the file clean. The member reviews it and sends it themselves; this skill never sends, emails, uploads or shares it with anyone, including the other side or its counsel. If the member asks to send it, prepare a covering email draft (see "Sending: drafts only") with the clean copy named as the attachment, and say it has not been sent. End the clean-for-sending reply with: "Internal draft until you have reviewed it. Send it yourself."
 
 ## Output
 

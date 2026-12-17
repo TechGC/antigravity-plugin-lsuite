@@ -4,8 +4,8 @@ description: The default way to answer an in-house legal or legal-operations que
 license: Apache-2.0
 metadata:
   x-lsuite:
-    version: "0.2.10"
-    as_of: "2026-12-15"
+    version: "0.2.11"
+    as_of: "2026-12-17"
     vetting: unvetted
     peer_networks: [TechGC, VCGC, EnterpriseGC, Deputy, Counsel, LegalOps]
     lloyd_tools: [get_peer_insights, search_community, read_source, read_document, find_vendors]

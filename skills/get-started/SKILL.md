@@ -4,8 +4,8 @@ description: Sets up Lloyd for a member in one go - checks the L Suite connectio
 license: Apache-2.0
 metadata:
   x-lsuite:
-    version: "0.2.6"
-    as_of: "2026-12-15"
+    version: "0.2.7"
+    as_of: "2026-12-17"
     vetting: unvetted
     peer_networks: [TechGC, VCGC, EnterpriseGC, Deputy, Counsel, LegalOps]
     lloyd_tools: [search_community, get_started, read_source, read_document, get_peer_insights]

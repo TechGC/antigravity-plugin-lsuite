@@ -3,8 +3,11 @@
 
   redline_docx.py inspect <in.docx>                       what is in the file (text, tracked changes, comments)
   redline_docx.py apply   <in.docx> <edits.json> <out.docx>   apply edits as tracked changes with comments
-  redline_docx.py clean   <in.docx> <out.docx> [author]   copy without internal comments (for sending)
-  redline_docx.py verify  <original.docx> <redline.docx> <author>   fidelity and leftover check
+  redline_docx.py clean   <in.docx> <out.docx> [author] [internal_author]   copy without internal comments (for sending)
+  redline_docx.py verify  <original.docx> <redline.docx> <author> [internal_author]   fidelity and leftover check
+
+internal_author is the name on the internal comments; it defaults to "Internal (delete)". Pass it to clean and
+verify only if the redline was made with another "internal_author". clean also removes replies to internal comments.
 
 inspect also reports "counts" (tracked insertions, deletions, change groups, external and internal
 comments), "document_properties" (the file's text properties: title, subject, description/Comments,
@@ -54,6 +57,29 @@ XML = "http://www.w3.org/XML/1998/namespace"
 # resolves entities (no XXE), never touches the network, and never loads or validates a DTD.
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, dtd_validation=False)
 SAFE_LINK = re.compile(r"https?://\S+\Z", re.I)
+
+
+def has_doctype(data):
+    """True if a part carries a DOCTYPE in any encoding: UTF-8, or UTF-16/UTF-32 with or without a byte-order mark."""
+    low = data.lower()
+    if b"<!doctype" in low or b"<!doctype" in low.replace(b"\x00", b""):
+        return True
+    for enc in ("utf-16", "utf-32"):
+        if "<!doctype" in data.decode(enc, "ignore").lower():
+            return True
+    return False
+
+
+def localname(el):
+    return el.tag.rsplit("}", 1)[-1] if isinstance(el.tag, str) else ""
+
+
+def attr(el, name):
+    """An attribute by its local name, whatever its namespace (Word writes w14:, w15:, w16cid: ids)."""
+    for k, v in el.attrib.items():
+        if k == name or k.endswith("}" + name):
+            return v
+    return None
 NS = {"w": W, "r": R}
 INTERNAL_DEFAULT = "Internal (delete)"
 INTERNAL_MARK = "[INTERNAL"
@@ -263,13 +289,53 @@ def split_wrapper_after(el, p):
     return el
 
 
+def split_wrapper_before(el, p):
+    """Mirror of split_wrapper_after: split the wrappers around el so that what comes before el stays in a
+    wrapper of its own. Returns the element at paragraph level that now starts with el."""
+    while el.getparent() is not p:
+        par = el.getparent()
+        preceding = list(el.itersiblings(preceding=True))
+        if preceding:
+            clone = etree.Element(par.tag, attrib=dict(par.attrib), nsmap=par.nsmap)
+            for f in reversed(preceding):
+                clone.append(f)
+            par.addprevious(clone)
+        el = par
+    return el
+
+
+REVISIONS = {q("w:ins"), q("w:moveTo")}
+
+
+def anchor_at_paragraph(first, last):
+    """A comment's range start, range end and reference must sit at paragraph level. Inside the other side's
+    tracked insertion they would vanish if the member rejected that insertion, and the member's comment with them."""
+    p = first.getparent()
+    while p is not None and p.tag != q("w:p"):
+        p = p.getparent()
+    if p is None:
+        return first, last
+    if first.getparent() is not p and inside(first, REVISIONS, p):
+        first = split_wrapper_before(first, p)
+    if last.getparent() is not p and inside(last, REVISIONS, p):
+        last = split_wrapper_after(last, p)
+    return first, last
+
+
+class UnsafeFile(ValueError):
+    pass
+
+
 class Doc:
-    def __init__(self, path):
+    def __init__(self, path, internal_author=INTERNAL_DEFAULT):
+        self.internal_author = internal_author or INTERNAL_DEFAULT
+        self.replies_removed = []
         self.z = zipfile.ZipFile(path)
         self.parts = {n: self.z.read(n) for n in self.z.namelist()}
         self.order = self.z.namelist()
         # Word never writes a DOCTYPE. One in a part means entity tricks, so such a file is read but never edited or copied.
-        self.dtd_parts = [n for n, v in self.parts.items() if n.endswith((".xml", ".rels")) and b"<!doctype" in v.lower()]
+        # Checked before anything is parsed, in UTF-8 and UTF-16/32, and for .XML and .RELS in any case.
+        self.dtd_parts = [n for n, v in self.parts.items() if n.lower().endswith((".xml", ".rels")) and has_doctype(v)]
         self.doc = etree.fromstring(self.parts["word/document.xml"], PARSER)
         self.body = self.doc.find(q("w:body"))
         self.comments = etree.fromstring(self.parts["word/comments.xml"], PARSER) if "word/comments.xml" in self.parts else None
@@ -362,7 +428,7 @@ class Doc:
             authors.setdefault(g["author"], {"changes": 0, "comments": 0})["changes"] += 1
         for c in comments:
             authors.setdefault(c["author"], {"changes": 0, "comments": 0})["comments"] += 1
-        internal_n = len([c for c in comments if c["author"] == INTERNAL_DEFAULT or INTERNAL_MARK.lower() in (c["text"] or "").lower()])
+        internal_n = len([c for c in comments if c["author"] in (self.internal_author, INTERNAL_DEFAULT) or INTERNAL_MARK.lower() in (c["text"] or "").lower()])
         counts = {"insertions": len(self.doc.xpath("//w:ins", namespaces=NS)), "deletions": len(self.doc.xpath("//w:del", namespaces=NS)),
                   "change_groups": len(changes), "external_comments": len(comments) - internal_n, "internal_comments": internal_n}
         return {"paragraphs": [x for x in paras if x["text"] or x["marked"]], "changes": changes, "comments": comments,
@@ -425,9 +491,7 @@ class Doc:
             if PROP_FLAG.search(pr["text"]) or AI_ADDRESSED.search(pr["text"]):
                 out.append({"para": None, "why": ["document property"], "where": "the file's %s property" % pr["field"], "text": pr["text"]})
         for c in self.comment_map().values():
-            ct = c["text"] or ""
-            if c["author"] == INTERNAL_DEFAULT or ct.startswith(INTERNAL_MARK):
-                continue
+            ct = c["text"] or ""  # every comment is checked, internal ones included
             if COMMENT_FLAG.search(ct) or AI_ADDRESSED.search(ct):
                 out.append({"para": None, "why": ["comment"], "where": "comment %s by %s" % (c["id"], c["author"] or "unknown"), "text": ct})
         for h in out:
@@ -535,7 +599,11 @@ class Doc:
             if self.crels is None:
                 self.crels = etree.Element("{%s}Relationships" % PR, nsmap={None: PR})
                 self.order.append("word/_rels/comments.xml.rels")
-            rid = "rIdL%d" % (len(self.crels) + 1)
+            n = 1
+            used = {x.get("Id") for x in self.crels}
+            while "rIdL%d" % n in used:
+                n += 1
+            rid = "rIdL%d" % n
             rel = etree.SubElement(self.crels, "{%s}Relationship" % PR)
             rel.set("Id", rid)
             rel.set("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink")
@@ -631,6 +699,8 @@ class Doc:
                     ins.append(self.new_run(ed["replace"], covered[0]))
                     split_wrapper_after(dels[-1], p).addnext(ins)
                     last = ins
+        if ed.get("comment") or ed.get("internal"):
+            first, last = anchor_at_paragraph(first, last)
         if ed.get("comment"):
             last = self.add_comment(author, ed["comment"], None, first, last)
         if ed.get("internal"):
@@ -651,20 +721,57 @@ class Doc:
                 out.writestr(name, self.parts[name])
 
     # ---------- clean for sending ----------
+    def _xml_part(self, lname):
+        for n in self.parts:
+            if n.lower() == lname:
+                try:
+                    return n, etree.fromstring(self.parts[n], PARSER)
+                except etree.XMLSyntaxError:
+                    return n, None
+        return None, None
+
+    def _put(self, name, root):
+        self.parts[name] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
     def clean(self, internal_author):
+        """Remove internal comments and every reply to them, then the traces they leave in the thread parts and people.xml.
+        Returns the ids of the removed comments; self.replies_removed lists the ids of the replies among them."""
+        names = {internal_author, INTERNAL_DEFAULT}
         removed = []
+        self.replies_removed = []
+        gone_pids = set()
         if self.comments is not None:
-            for c in list(self.comments.findall(q("w:comment"))):
-                text = "".join(t.text or "" for t in c.iter(q("w:t")))
-                if c.get(q("w:author")) == internal_author or INTERNAL_MARK.lower() in text.lower():
-                    cid = c.get(q("w:id"))
-                    removed.append(cid)
-                    if self.crels is not None:
-                        for h in c.iter(q("w:hyperlink")):
-                            for rel in list(self.crels):
-                                if rel.get("Id") == h.get(q("r:id")):
-                                    self.crels.remove(rel)
-                    self.comments.remove(c)
+            comments = self.comments.findall(q("w:comment"))
+            def pids(c):
+                return {attr(p, "paraId") for p in c.findall(q("w:p")) if attr(p, "paraId")}
+            internal = [c for c in comments if c.get(q("w:author")) in names
+                        or INTERNAL_MARK.lower() in "".join(t.text or "" for t in c.iter(q("w:t"))).lower()]
+            gone = set()
+            for c in internal:
+                gone |= pids(c)
+            # A reply to an internal comment is part of the internal thread (word/commentsExtended.xml links it by paragraph id).
+            _, ext = self._xml_part("word/commentsextended.xml")
+            if ext is not None:
+                pairs = [(attr(e, "paraId"), attr(e, "paraIdParent")) for e in ext.iter() if localname(e) == "commentEx"]
+                grew = True
+                while grew:
+                    grew = False
+                    for pid, parent in pairs:
+                        if pid and parent in gone and pid not in gone:
+                            gone.add(pid); grew = True
+            gone_comments = [c for c in comments if c in internal or (pids(c) & gone)]
+            for c in gone_comments:
+                gone_pids |= pids(c)
+                cid = c.get(q("w:id"))
+                removed.append(cid)
+                if c not in internal:
+                    self.replies_removed.append(cid)
+                if self.crels is not None:
+                    for h in c.iter(q("w:hyperlink")):
+                        for rel in list(self.crels):
+                            if rel.get("Id") == h.get(q("r:id")):
+                                self.crels.remove(rel)
+                self.comments.remove(c)
             for cid in removed:
                 for tag in ("w:commentRangeStart", "w:commentRangeEnd"):
                     for el in self.doc.xpath("//%s[@w:id='%s']" % (tag, cid), namespaces=NS):
@@ -674,47 +781,191 @@ class Doc:
                     run.remove(ref)
                     if not [k for k in run if k.tag != q("w:rPr")]:
                         run.getparent().remove(run)
-        for extra in ("word/commentsExtended.xml", "word/commentsIds.xml", "word/commentsExtensible.xml"):
-            pass  # threads are keyed by paragraph id; files written by this tool have none
+        # Thread bookkeeping: entries of removed comments (and of anything that pointed at them) go too.
+        durable = set()
+        for lname, tag in (("word/commentsextended.xml", "commentEx"), ("word/commentsids.xml", "commentId"),
+                           ("word/commentsextensible.xml", "commentExtensible")):
+            n, root = self._xml_part(lname)
+            if root is None:
+                continue
+            changed = False
+            for e in list(root):
+                if localname(e) != tag:
+                    continue
+                if attr(e, "paraId") in gone_pids or attr(e, "paraIdParent") in gone_pids or (tag == "commentExtensible" and attr(e, "durableId") in durable):
+                    if tag == "commentId" and attr(e, "durableId"):
+                        durable.add(attr(e, "durableId"))
+                    root.remove(e); changed = True
+            if changed:
+                self._put(n, root)
+        # word/people.xml lists everyone who commented; the internal name must not stay in it.
+        n, root = self._xml_part("word/people.xml")
+        if root is not None:
+            changed = False
+            for e in list(root):
+                if localname(e) == "person" and attr(e, "author") in names:
+                    root.remove(e); changed = True
+            if changed:
+                self._put(n, root)
         return removed
 
 
-def leftovers(path, internal_author):
-    found = []
+TEXT_TAGS = (q("w:t"), q("w:delText"), q("w:instrText"))
+
+
+def part_strings(root):
+    """What a reader or a tool could pick up from one part: (attribute values, text, paragraphs). Text is each
+    paragraph with its runs joined (so a word split across runs is whole) plus any text outside paragraphs."""
+    attrs, texts, paras = [], [], []
+    def walk(el, in_p):
+        if not isinstance(el.tag, str):
+            texts.append(el.text or ""); return
+        attrs.extend(el.attrib.values())
+        is_p = el.tag == q("w:p")
+        if is_p:
+            paras.append(el)
+            texts.append("".join(t.text or "" for t in el.iter(*TEXT_TAGS)))
+        elif not in_p and (el.text or "").strip():
+            texts.append(el.text)
+        for ch in el:
+            walk(ch, in_p or is_p)
+    walk(root, False)
+    return attrs, texts, paras
+
+
+def inserted_segments(p, author):
+    """The text this paragraph's tracked insertions add (by author, or by anyone if author is None), one string per
+    unbroken stretch. Self-closing <w:ins/> marks and the contract's own untouched text are not part of it."""
+    segs, cur = [], ""
+    for t in p.iter(q("w:t")):
+        a, ins = t.getparent(), None
+        while a is not None and a is not p:
+            if a.tag in REVISIONS:
+                ins = a; break
+            a = a.getparent()
+        if ins is not None and (author is None or ins.get(q("w:author")) == author):
+            cur += t.text or ""
+        elif t.text:
+            if cur:
+                segs.append(cur)
+            cur = ""
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def leftovers(path, internal_author=INTERNAL_DEFAULT, author=None):
+    """What internal is left in a file meant for the other side. Every part is parsed with PARSER. If author is
+    given, the word and practice checks look only at that author's insertions and comments (the other side's own
+    words, such as "fair market value" or "that is usual", are theirs to write)."""
+    found, seen = [], set()
+    def add(part, text):
+        if (part, text) not in seen:
+            seen.add((part, text)); found.append({"part": part, "text": text})
+    def scan(rx, part, strings):
+        for sx in strings:
+            for m in rx.finditer(sx):
+                add(part, sx[max(0, m.start() - 40): m.end() + 40].strip())
     z = zipfile.ZipFile(path)
+    paraids = set()
     for name in z.namelist():
-        if not name.endswith((".xml", ".rels")):
+        if not name.lower().endswith((".xml", ".rels")):
             continue
-        data = z.read(name).decode("utf-8", "ignore")
-        for m in LEFTOVER.finditer(data):
-            found.append({"part": name, "text": data[max(0, m.start() - 30): m.end() + 30]})
-        if name == "word/document.xml":
-            chunks = re.findall(r"<w:ins\b.*?</w:ins>", data, re.S)
+        data = z.read(name)
+        if has_doctype(data):
+            add(name, "DOCTYPE (entity declarations)"); continue
+        try:
+            root = etree.fromstring(data, PARSER)
+        except etree.XMLSyntaxError:
+            add(name, "could not be read as XML")
+            scan(LEFTOVER, name, [data.decode("utf-8", "ignore")])
+            continue
+        attrs, texts, paras = part_strings(root)
+        scan(LEFTOVER, name, attrs + texts)
+        if internal_author and any(internal_author in sx for sx in attrs + texts):
+            add(name, internal_author)
+        lname = name.lower()
+        if lname == "word/document.xml":
+            for p in paras:
+                scan(LEFTOVER_WORDS, name, inserted_segments(p, author))
+        elif lname == "word/comments.xml":
+            for c in root.iter(q("w:comment")):
+                for p in c.findall(q("w:p")):
+                    if attr(p, "paraId"):
+                        paraids.add(attr(p, "paraId"))
+                if author is not None and c.get(q("w:author")) != author:
+                    continue
+                ctext = " ".join("".join(t.text or "" for t in p.iter(*TEXT_TAGS)) for p in c.findall(q("w:p")))
+                scan(LEFTOVER_WORDS, name, [ctext]); scan(LEFTOVER_PRACTICE, name, [ctext])
         else:
-            chunks = [data]
-        for chunk in chunks:
-            plain = re.sub(r"<[^>]+>", " ", chunk)
-            plain = re.sub(r"\s+", " ", plain)
-            for m in LEFTOVER_WORDS.finditer(plain):
-                found.append({"part": name, "text": plain[max(0, m.start() - 40): m.end() + 40].strip()})
-            if name.startswith("word/comments"):
-                for m in LEFTOVER_PRACTICE.finditer(plain):
-                    found.append({"part": name, "text": plain[max(0, m.start() - 40): m.end() + 40].strip()})
-        if internal_author and internal_author in data:
-            found.append({"part": name, "text": internal_author})
+            scan(LEFTOVER_WORDS, name, texts)
+    # A reply left behind in the thread bookkeeping after its parent comment was removed.
+    for name in z.namelist():
+        if name.lower() == "word/commentsextended.xml" and not has_doctype(z.read(name)):
+            try:
+                root = etree.fromstring(z.read(name), PARSER)
+            except etree.XMLSyntaxError:
+                continue
+            for e in root.iter():
+                if localname(e) == "commentEx" and attr(e, "paraIdParent") and attr(e, "paraIdParent") not in paraids:
+                    add(name, "thread entry whose parent comment is not in the file")
     props = {}
-    if "docProps/core.xml" in z.namelist():
-        core = z.read("docProps/core.xml").decode("utf-8", "ignore")
-        for k in ("creator", "lastModifiedBy", "title", "subject", "keywords", "description"):
-            m = re.search(r"<[^>]*%s[^>]*>([^<]*)<" % k, core)
-            if m and m.group(1):
-                props[k] = m.group(1)
+    for name in z.namelist():
+        if name.lower() == "docprops/core.xml" and not has_doctype(z.read(name)):
+            try:
+                root = etree.fromstring(z.read(name), PARSER)
+            except etree.XMLSyntaxError:
+                break
+            for el in root:
+                k = localname(el)
+                if k in ("creator", "lastModifiedBy", "title", "subject", "keywords", "description") and (el.text or ""):
+                    props[k] = el.text
     return found[:20], props
+
+
+def unsafe_message(d):
+    return "this file contains a DOCTYPE (entity declarations) in " + ", ".join(d.dtd_parts) + ". Word files never do. Nothing was loaded from it and nothing was written; do not edit it, ask for a fresh copy."
+
+
+def clean_docx(src, dst, author=None, internal_author=INTERNAL_DEFAULT):
+    """Python API for the clean command. Returns the report; report["clean"] is False if anything internal is left."""
+    internal_author = internal_author or INTERNAL_DEFAULT
+    d = Doc(src, internal_author)
+    if d.dtd_parts:
+        raise UnsafeFile(unsafe_message(d))
+    if not author:
+        latest = {}
+        for g in d.inspect()["changes"]:  # the newest round of changes is the member's
+            if g["author"] not in (internal_author, INTERNAL_DEFAULT):
+                latest[g["author"]] = max(latest.get(g["author"], ""), g["date"] or "")
+        author = max(latest, key=latest.get) if latest else None
+    removed = d.clean(internal_author)
+    if author:
+        d.set_props(author)
+    d.save(dst)
+    found, props = leftovers(dst, internal_author, author)
+    rep = Doc(dst, internal_author).inspect()
+    return {"written": dst, "internal_comments_removed": len(removed) - len(d.replies_removed),
+            "replies_to_internal_comments_removed": len(d.replies_removed),
+            "comments_kept": len(rep["comments"]), "tracked_changes_kept": len(rep["changes"]),
+            "clean": not found, "leftovers": found, "file_properties": props,
+            "names_on_changes_and_comments": sorted(rep["by_author"])}
+
+
+def verify_docx(original, redline, author, internal_author=INTERNAL_DEFAULT):
+    """Python API for the verify command. Returns the report; the file is fine if fidelity is "pass" and clean is True."""
+    internal_author = internal_author or INTERNAL_DEFAULT
+    ok, why = fidelity(original, redline, author)
+    found, props = leftovers(redline, internal_author, author)
+    rep = Doc(redline, internal_author).inspect()
+    return {"fidelity": "pass" if ok else "fail", "fidelity_detail": why, "clean": not found,
+            "leftovers": found, "file_properties": props, "counts": rep["counts"],
+            "hidden_text": rep["hidden_text"]}
 
 
 def refuse_unsafe(d):
     if d.dtd_parts:
-        print(json.dumps({"written": False, "errors": [{"edit": None, "error": "this file contains a DOCTYPE (entity declarations) in " + ", ".join(d.dtd_parts) + ". Word files never do. Nothing was loaded from it and nothing was written; do not edit it, ask for a fresh copy."}]}, indent=1))
+        print(json.dumps({"written": False, "errors": [{"edit": None, "error": unsafe_message(d)}]}, indent=1))
         sys.exit(1)
 
 
@@ -732,7 +983,7 @@ def main():
         spec = json.load(open(a[2], encoding="utf-8"))
         author = spec.get("author") or "Reviewer"
         internal = spec.get("internal_author") or INTERNAL_DEFAULT
-        d = Doc(a[1])
+        d = Doc(a[1], internal)
         refuse_unsafe(d)
         errors = []
         for i, ed in enumerate(spec.get("edits", [])):
@@ -753,7 +1004,7 @@ def main():
         if not ok:
             os.remove(a[3])
             print(json.dumps({"written": False, "errors": [{"edit": None, "error": "fidelity check failed: " + why}]}, indent=1)); sys.exit(1)
-        rep = Doc(a[3]).inspect()
+        rep = Doc(a[3], internal).inspect()
         mine = [c for c in rep["changes"] if c["author"] == author]
         print(json.dumps({"written": a[3], "edits_applied": len(spec.get("edits", [])),
                           "tracked_changes_by_author": len(mine),
@@ -765,34 +1016,16 @@ def main():
     if a[0] == "verify":
         if len(a) < 4:
             print(__doc__); sys.exit(2)
-        ok, why = fidelity(a[1], a[2], a[3])
-        found, props = leftovers(a[2], INTERNAL_DEFAULT)
-        rep = Doc(a[2]).inspect()
-        print(json.dumps({"fidelity": "pass" if ok else "fail", "fidelity_detail": why, "clean": not found,
-                          "leftovers": found, "file_properties": props, "counts": rep["counts"],
-                          "hidden_text": rep["hidden_text"]}, indent=1, ensure_ascii=False))
-        sys.exit(0 if ok and not found else 1)
-    internal = INTERNAL_DEFAULT
-    d = Doc(a[1])
-    refuse_unsafe(d)
-    author = a[3] if len(a) > 3 else None
-    if not author:
-        latest = {}
-        for g in d.inspect()["changes"]:  # the newest round of changes is the member's
-            if g["author"] != internal:
-                latest[g["author"]] = max(latest.get(g["author"], ""), g["date"] or "")
-        author = max(latest, key=latest.get) if latest else None
-    removed = d.clean(internal)
-    if author:
-        d.set_props(author)
-    d.save(a[2])
-    found, props = leftovers(a[2], internal)
-    rep = Doc(a[2]).inspect()
-    print(json.dumps({"written": a[2], "internal_comments_removed": len(removed),
-                      "comments_kept": len(rep["comments"]), "tracked_changes_kept": len(rep["changes"]),
-                      "clean": not found, "leftovers": found, "file_properties": props,
-                      "names_on_changes_and_comments": sorted(rep["by_author"])}, indent=1))
-    sys.exit(0 if not found else 1)
+        rep = verify_docx(a[1], a[2], a[3], a[4] if len(a) > 4 else INTERNAL_DEFAULT)
+        print(json.dumps(rep, indent=1, ensure_ascii=False))
+        sys.exit(0 if rep["fidelity"] == "pass" and rep["clean"] else 1)
+    try:
+        rep = clean_docx(a[1], a[2], (a[3] if len(a) > 3 else None) or None, a[4] if len(a) > 4 else INTERNAL_DEFAULT)
+    except UnsafeFile as e:
+        print(json.dumps({"written": False, "errors": [{"edit": None, "error": str(e)}]}, indent=1))
+        sys.exit(1)
+    print(json.dumps(rep, indent=1))
+    sys.exit(0 if rep["clean"] else 1)
 
 
 if __name__ == "__main__":

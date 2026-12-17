@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lloyd",
   "displayName": "Lloyd by The L Suite",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Legal AI for in-house counsel: answers and Word redlines that start from your positions and add what L Suite peers do, with linked sources.",
   "logo": "assets/logo.png",
   "suggestedPrompts": [

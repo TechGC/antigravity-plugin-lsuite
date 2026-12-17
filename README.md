@@ -62,7 +62,7 @@ The plugin connects to the Lloyd MCP server at `https://api.techgc.co/api/mcp/ll
 1. Install the plugin.
    - **Antigravity app**: click **Plugins** in the left sidebar (Google's docs and older versions of the app call it **Customizations**), open the **Marketplace** tab, find **Lloyd by The L Suite** and click **Add**.
    - **Antigravity CLI**: `agy plugin install lloyd@antigravity-plugins-partners` once it is listed, or `agy plugin install <path-to-this-folder>` from a local copy.
-2. Sign in to The L Suite. See [Authentication](#authentication) below.
+2. Sign in to The L Suite. In the app, click **Authenticate** next to Lloyd under Plugins > Installed. In the Antigravity CLI, choose **Sign in** under `/plugin` > **Installed**, or run `/mcp` and choose **Authenticate**. See [Authentication](#authentication) below.
 3. Start a chat and type **Set up Lloyd**.
 4. For redlines, make sure Python 3 and lxml are available (`pip install lxml`).
 
@@ -76,9 +76,10 @@ The plugin connects to the Lloyd MCP server at `https://api.techgc.co/api/mcp/ll
 Lloyd signs you in with your L Suite account in your browser. There is **no API key or token to paste**.
 
 1. Usually, the first time Lloyd connects, Antigravity opens The L Suite sign-in page in your browser. Sign in with your L Suite account and approve access.
-2. If that doesn't happen, or Lloyd shows **MCP error** or **Auth Needed**: go to **Plugins > Installed** (Customizations > Installed in Google's docs), open **Lloyd by The L Suite** (or use the **⋮** menu next to it), and under **MCP Servers** click **Authenticate** next to the Lloyd server (`lsuite`). Sign in to The L Suite in your browser, copy the authorization code it shows, paste it into **Enter authorization code** and click **Submit**. Lloyd reconnects on its own.
-3. In the Antigravity CLI, run `/mcp`, select the Lloyd server marked `[Auth Needed]` and choose **Authenticate**.
+2. If that doesn't happen, or Lloyd shows **MCP error** or **Auth Needed**: go to **Plugins > Installed** (Customizations > Installed in Google's docs), open **Lloyd by The L Suite** (or use the **⋮** menu next to it), and under **MCP Servers** click **Authenticate** next to the Lloyd server (`lloyd_lsuite`). Sign in to The L Suite in your browser, copy the authorization code it shows, paste it into **Enter authorization code** and click **Submit**. Lloyd reconnects on its own.
+3. In the Antigravity CLI, either run `/plugin`, open the **Installed** tab, select **Lloyd by The L Suite** and choose **Sign in**, or run `/mcp`, select the Lloyd server (`lloyd_lsuite`, marked `[Auth Needed]`) and choose **Authenticate**. Your browser opens The L Suite sign-in page.
 
+- **Server name.** Antigravity puts the plugin name in front of a plugin's MCP server name. Lloyd's server is called `lsuite` in the plugin's configuration and shows up as `lloyd_lsuite` in Plugins > Installed, in `/mcp` and in permission prompts.
 - **Membership.** Access requires an **active L Suite membership**. If sign-in works but Lloyd then refuses the connection, the account does not have an active membership.
 - **Posting setting.** The two posting tools (new thread and reply) only appear if posting is turned on for your L Suite account. Ask The L Suite team to turn it on.
 - **Staying signed in.** Antigravity remembers your sign-in, including across plugin updates, and refreshes it automatically. To switch accounts, sign out of The L Suite in your browser, then click **Authenticate** again and sign in with the other account.

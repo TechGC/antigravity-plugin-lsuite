@@ -4,8 +4,8 @@ description: The member's Lloyd profile - role, company, usual side, risk appeti
 license: Apache-2.0
 metadata:
   x-lsuite:
-    version: "0.1.12"
-    as_of: "2026-12-15"
+    version: "0.1.13"
+    as_of: "2026-12-17"
     vetting: unvetted
     peer_networks: [TechGC, VCGC, EnterpriseGC, Deputy, Counsel, LegalOps]
     lloyd_tools: [get_peer_insights, search_community, read_document]
