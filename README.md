@@ -116,7 +116,7 @@ Contact The L Suite team through [lsuite.co](https://www.lsuite.co/).
 
 ## License
 
-The plugin files in this repository (skill instructions, rules and configuration) are licensed under the Apache License, Version 2.0 (Apache-2.0). The Lloyd logo is not licensed under the Apache License; all rights reserved. Copyright 2026 The Suite, Inc. See [LICENSE](LICENSE) for the license text and [NOTICE](NOTICE) for attribution and trademark terms.
+All plugin files in this repository (skill instructions, rules, configuration, scripts and assets) are licensed under the Apache License, Version 2.0 (Apache-2.0). Copyright 2026 The Suite, Inc. See [LICENSE](LICENSE) for the license text and [NOTICE](NOTICE) for attribution and trademark terms.
 
 The Apache license covers only these plugin files. It does not grant access to the Lloyd service, L Suite community content or your account, which require an active L Suite membership and are governed by your membership terms. The hosted Lloyd service is a commercial service.
 
